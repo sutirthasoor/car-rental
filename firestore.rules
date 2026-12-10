@@ -1,0 +1,16 @@
+rules_version='2';
+service cloud.firestore{match /databases/{d}/documents{
+ function me(){return get(/databases/$(d)/documents/users/$(request.auth.uid)).data}
+ function sa(){return request.auth!=null&&me().role=='superadmin'}
+ function ok(){return request.auth!=null&&me().role=='admin'&&get(/databases/$(d)/documents/companies/$(me().companyId)).data.status=='Active'}
+ match /users/{u}{
+  allow read:if request.auth!=null&&(request.auth.uid==u||sa());
+  allow create:if (request.auth.uid==u&&request.auth.token.email=='CHANGE_ME@example.com'&&request.resource.data.role=='superadmin')||sa();
+  allow update,delete:if sa()}
+ match /companies/{c}{allow read:if sa()||(ok()&&(me().companyId==c||resource.data.status=='Active'));allow write:if sa()}
+ match /{col}/{id}{
+  allow read:if col in ['vehicles','customers','bookings','ledger','financials','maintenance']&&(sa()||(ok()&&(resource.data.companyId==me().companyId||resource.data.vehicleCompanyId==me().companyId)));
+  allow create:if col in ['vehicles','customers','bookings','ledger','financials','maintenance']&&(sa()||(ok()&&request.resource.data.companyId==me().companyId));
+  allow update:if col in ['vehicles','customers','bookings','ledger','financials','maintenance']&&(sa()||(ok()&&resource.data.companyId==me().companyId&&request.resource.data.companyId==me().companyId));
+  allow delete:if col in ['vehicles','customers','bookings','ledger','financials','maintenance']&&(sa()||(ok()&&resource.data.companyId==me().companyId))}
+}}
